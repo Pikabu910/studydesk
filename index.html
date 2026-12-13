@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyDesk — an agentic study-pack builder</title>
+<meta name="description" content="Give it a topic. A crew of agents reads Wikipedia, checks its own work, and hands you a sourced study pack: overview, key facts, outline, flashcards and a quiz. Runs in your browser with no key.">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <h1>StudyDesk</h1>
+    <p class="tagline">An agentic study-pack builder. Give it a topic — a crew of agents reads Wikipedia, argues about what matters, checks its own work, and hands you a sourced study pack.</p>
+    <nav class="header-links">
+      <a href="./research_desk.network.json">Agent network (.json)</a>
+      <a href="./agent-manifest.json">Manifest</a>
+      <a href="./README.md">README</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="error-banner" class="error" hidden></p>
+
+  <section class="card" aria-labelledby="ask-heading">
+    <h2 id="ask-heading">What do you want to learn?</h2>
+    <form id="ask-form" onsubmit="return false">
+      <label for="topic-input">Topic</label>
+      <div class="ask-row">
+        <input id="topic-input" type="text" placeholder="e.g. Photosynthesis" autocomplete="off" maxlength="120">
+        <label class="depth-label" for="depth-select">Depth
+          <select id="depth-select">
+            <option value="quick">Quick (3 pages)</option>
+            <option value="standard" selected>Standard (4 pages)</option>
+            <option value="deep">Deep (5 pages)</option>
+          </select>
+        </label>
+        <button id="run-btn" type="button">Research it</button>
+      </div>
+    </form>
+    <p class="samples">Try:
+      <button type="button" data-sample="Photosynthesis">Photosynthesis</button>
+      <button type="button" data-sample="The French Revolution">The French Revolution</button>
+      <button type="button" data-sample="Black holes">Black holes</button>
+      <button type="button" data-sample="How do vaccines work?">How do vaccines work?</button>
+    </p>
+    <p id="status-line" class="muted" role="status">Loading the agent network…</p>
+
+    <details id="settings-panel">
+      <summary>⚙ Model settings (optional — the desk works with no key)</summary>
+      <p class="muted">By default StudyDesk is deterministic and uses <strong>no model at all</strong>: facts are extracted from Wikipedia by code. If you add your own OpenAI-compatible key, the synthesizer may use it only to polish the overview wording — and the critic still checks the result against the sources. Your key is stored only in this browser (localStorage) and sent only to the provider you choose.</p>
+      <div class="settings-grid">
+        <label>Enable LLM polish <input id="llm-enabled" type="checkbox"></label>
+        <label>Provider base URL <input id="llm-base-url" type="url" value="https://api.openai.com/v1"></label>
+        <label>Model <input id="llm-model" type="text" value="gpt-4o-mini"></label>
+        <label>API key <input id="llm-key" type="password" autocomplete="off" placeholder="sk-… (never leaves your browser except to your provider)"></label>
+      </div>
+      <p>
+        <button id="llm-save-btn" type="button">Save settings</button>
+        <button id="llm-test-btn" type="button">Test connection</button>
+        <span id="llm-test-result" class="muted"></span>
+      </p>
+    </details>
+  </section>
+
+  <section id="trace-section" class="card" hidden aria-labelledby="trace-heading">
+    <h2 id="trace-heading">Agent activity — live</h2>
+    <p class="muted">Every delegation, tool call and verdict, in order. Nothing is hidden: if an agent fails, it shows here.</p>
+    <ol id="trace-list" class="trace"></ol>
+  </section>
+
+  <section id="pack-section" class="card" hidden aria-labelledby="pack-heading">
+    <h2 id="pack-heading">Study pack: <span id="pack-topic"></span></h2>
+    <p id="pack-meta" class="muted"></p>
+    <h3>Overview</h3>
+    <div id="pack-overview"></div>
+    <h3>Key facts</h3>
+    <ul id="pack-facts"></ul>
+    <h3>Outline</h3>
+    <ul id="pack-outline"></ul>
+    <h3>Flashcards</h3>
+    <p class="muted">Click a card to reveal its answer.</p>
+    <div id="pack-flashcards" class="flashcards"></div>
+    <h3>Quiz</h3>
+    <div id="pack-quiz"></div>
+    <h3>Sources</h3>
+    <ol id="pack-sources"></ol>
+    <p>
+      <button id="download-btn" type="button">Download pack (.md)</button>
+      <button id="save-btn" type="button">Save to library</button>
+    </p>
+  </section>
+
+  <section class="card" aria-labelledby="network-heading">
+    <h2 id="network-heading">The agent network</h2>
+    <p class="muted">Declared in <code>research_desk.network.json</code> and run in your browser by <code>runtime/runtime.js</code>. The coordinator delegates; the critic can send a run back for one more round. No agent invents facts — everything traces to a Wikipedia passage.</p>
+    <div id="network-diagram" class="agent-grid"></div>
+    <p id="network-links" class="muted"></p>
+  </section>
+
+  <section class="card" aria-labelledby="library-heading">
+    <h2 id="library-heading">Your library</h2>
+    <p class="muted">Packs you saved stay in this browser (localStorage). Nothing is uploaded anywhere.</p>
+    <div id="library-list"></div>
+  </section>
+
+  <section class="card" aria-labelledby="peers-heading">
+    <h2 id="peers-heading">Peer desks on the open agentic web</h2>
+    <p class="muted">Other agentic websites, discovered live by reading their public <code>agent-manifest.json</code> files. StudyDesk calls no peer site — this is discovery only; peer calls are a documented extension in the README.</p>
+    <div id="peer-list" class="peer-grid"></div>
+  </section>
+
+  <section class="card" aria-labelledby="how-heading">
+    <h2 id="how-heading">How it works</h2>
+    <ol>
+      <li><strong>Scout</strong> searches Wikipedia and picks the most relevant pages.</li>
+      <li><strong>Reader</strong> reads them and splits the text into passages with sources.</li>
+      <li><strong>Synthesizer</strong> builds the pack: overview, key facts, outline, flashcards, quiz — all extracted from the passages by code.</li>
+      <li><strong>Critic</strong> verifies every answer against the passages. If anything is ungrounded or coverage is thin, the run goes back for one more round with more pages.</li>
+      <li><strong>Librarian</strong> numbers the citations and assembles the final pack.</li>
+    </ol>
+    <p class="muted">Facts come only from Wikipedia pages the agents read. If a page cannot be read, the run says so instead of guessing. Your topic is sent only to Wikipedia's public search API; your API key, if you set one, is sent only to the provider you choose.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>StudyDesk — open source (MIT). Built for the <a href="https://cognizant-agenticweb.devpost.com/">Open Agentic Web Challenge</a>. Agent network: <a href="./research_desk.network.json">research_desk.network.json</a>.</p>
+  </div>
+</footer>
+
+<dialog id="confirm-dialog">
+  <h3 id="confirm-title">Confirm</h3>
+  <p id="confirm-body"></p>
+  <p>
+    <button id="confirm-ok" type="button">Confirm</button>
+    <button id="confirm-cancel" type="button">Cancel</button>
+  </p>
+</dialog>
+
+<script src="./runtime/runtime.js"></script>
+<script src="./runtime/agents.js"></script>
+<script src="./runtime/site-actions.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
